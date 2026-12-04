@@ -17,6 +17,12 @@ function sourceLinks(article) {
   if (article.doi) {
     links.push('<a href="https://doi.org/' + escapeHtml(article.doi) + '" target="_blank" rel="noreferrer">DOI</a>');
   }
+  if (article.sourceUrl) {
+    links.push('<a href="' + escapeHtml(article.sourceUrl) + '" target="_blank" rel="noreferrer">會議資料來源</a>');
+  }
+  if (article.quartileUrl) {
+    links.push('<a href="' + escapeHtml(article.quartileUrl) + '" target="_blank" rel="noreferrer">SCImago 2025 分區</a>');
+  }
   return links.join("");
 }
 
@@ -52,7 +58,10 @@ function renderTakeaways(items = []) {
 
 function renderFilters(articles = []) {
   const themes = [...new Set(articles.map((article) => article.theme).filter(Boolean))];
-  const choices = [["all", "全部"], ["new", "本次新增"], ...themes.map((theme) => [theme, theme])];
+  const choices = [["all", "全部"], ["new", "本次新增"]];
+  if (articles.some((article) => article.quartileUrl)) choices.push(["q1", "Q1 期刊"]);
+  if (articles.some((article) => article.evidenceLevel === "非期刊會議資料")) choices.push(["conference", "會議資料"]);
+  choices.push(...themes.map((theme) => [theme, theme]));
   const buttons = choices.map(([value, label], index) => [
     '<button type="button" class="feature-filter', index === 0 ? " is-active" : "",
     '" data-filter="', escapeHtml(value), '" aria-pressed="', index === 0 ? "true" : "false", '">',
@@ -70,10 +79,10 @@ function renderFilters(articles = []) {
 
 function renderArticle(article, index) {
   const id = "paper-" + (index + 1);
-  const sourceLabel = article.sourceBatch === "2026-08-06" ? "2026-08-06 新增" : "既有策展";
+  const sourceLabel = article.sourceBatch ? article.sourceBatch + " 新增" : "既有策展";
   const detailOpen = article.featured ? " open" : "";
   const searchText = [
-    article.titleZh, article.title, article.summaryZh, article.theme, article.pmid, article.doi
+    article.titleZh, article.title, article.summaryZh, article.theme, article.pmid, article.doi, article.citation
   ].filter(Boolean).join(" ").toLowerCase();
   const badges = [
     article.theme ? '<span class="theme-badge">' + escapeHtml(article.theme) + "</span>" : "",
@@ -81,12 +90,14 @@ function renderArticle(article, index) {
     "<span>" + escapeHtml(article.articleType) + "</span>",
     "<span>" + escapeHtml(article.pages) + "</span>",
     article.verificationStatus ? '<span class="verification-badge">' + escapeHtml(article.verificationStatus) + "</span>" : "",
+    article.quartileUrl ? '<span class="source-badge">SJR 2025 Q1</span>' : "",
     '<span class="source-badge">' + escapeHtml(sourceLabel) + "</span>"
   ].join("");
   const findings = (article.keyFindings ?? []).map((finding) => "<p>" + escapeHtml(finding) + "</p>").join("");
   return [
     '<article class="feature-article" data-theme="', escapeHtml(article.theme || ""),
     '" data-source="', escapeHtml(article.sourceBatch || ""),
+    '" data-q1="', article.quartileUrl ? "yes" : "", '" data-conference="', article.evidenceLevel === "非期刊會議資料" ? "yes" : "",
     '" data-search="', escapeHtml(searchText), '" aria-labelledby="', id, '">',
     '<div class="feature-article-index">', String(index + 1).padStart(2, "0"), "</div><div>",
     '<div class="feature-badges">', badges, "</div>",
@@ -114,7 +125,9 @@ function bindFilters() {
     let visible = 0;
     cards.forEach((card) => {
       const matchesFilter = activeFilter === "all"
-        || (activeFilter === "new" && card.dataset.source === "2026-08-06")
+        || (activeFilter === "new" && card.dataset.source === feature.updatedAt)
+        || (activeFilter === "q1" && card.dataset.q1 === "yes")
+        || (activeFilter === "conference" && card.dataset.conference === "yes")
         || card.dataset.theme === activeFilter;
       const matchesQuery = !query || card.dataset.search.includes(query);
       card.hidden = !(matchesFilter && matchesQuery);
