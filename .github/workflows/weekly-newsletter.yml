@@ -1,0 +1,44 @@
+name: Send weekly neurology newsletter
+
+on:
+  schedule:
+    # 09:00 Asia/Taipei every Sunday = 01:00 UTC Sunday
+    - cron: "0 1 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Render weekly newsletter without dispatching
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neurology-weekly-newsletter
+  cancel-in-progress: false
+
+jobs:
+  dispatch-weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dispatch weekly newsletter
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python scripts/send_newsletter.py --mode weekly --dry-run
+          else
+            python scripts/send_newsletter.py --mode weekly
+          fi
+        env:
+          NEWSLETTER_DISPATCH_URL: ${{ secrets.NEWSLETTER_DISPATCH_URL }}
+          NEWSLETTER_DISPATCH_SECRET: ${{ secrets.NEWSLETTER_DISPATCH_SECRET }}

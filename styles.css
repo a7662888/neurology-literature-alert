@@ -413,3 +413,190 @@ summary { padding: 13px 0; color: var(--teal); font-weight: 700; cursor: pointer
   .feature-filter { padding: 8px 9px; }
   .feature-article-index { font-size: 19px; }
 }
+
+.button.ghost-light {
+  border-color: rgba(255, 255, 255, .48);
+  color: #fff;
+  text-decoration: none;
+}
+.button.ghost-light:hover {
+  border-color: var(--acid);
+  color: var(--acid);
+}
+
+.subscribe-section {
+  padding: 88px 0;
+  border-top: 1px solid var(--line);
+}
+.subscribe-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 28px;
+  align-items: start;
+}
+.subscribe-benefits {
+  display: grid;
+  gap: 16px;
+}
+.benefit-card {
+  padding: 26px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.benefit-card:first-child {
+  border-left: 4px solid var(--teal);
+}
+.benefit-card:last-child {
+  border-left: 4px solid var(--coral);
+}
+.benefit-tag {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 4px 8px;
+  background: #dcebe6;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.benefit-card h3 {
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+.benefit-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 14px;
+}
+
+.subscribe-form {
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--teal);
+  background: var(--surface);
+}
+.plan-fieldset {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.plan-options {
+  display: grid;
+  gap: 10px;
+}
+.plan-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid #c4c3ba;
+  background: #faf8f2;
+  cursor: pointer;
+}
+.plan-card:has(input:checked) {
+  border-color: var(--teal);
+  background: #eef6f4;
+}
+.plan-card input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.plan-card span {
+  display: grid;
+  gap: 2px;
+}
+.plan-card strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.plan-card small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.email-row input {
+  margin-bottom: 16px;
+}
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.consent-box {
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #f5f2ea;
+}
+.consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.consent-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.pdpa-details {
+  margin-top: 10px;
+  border-top: 1px dashed #c4c3ba;
+}
+.pdpa-details summary {
+  padding: 10px 0 4px;
+  font-size: 13px;
+}
+.pdpa-details ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.subscribe-btn {
+  width: 100%;
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+  font-size: 16px;
+}
+.subscribe-btn:hover {
+  background: var(--teal-dark);
+}
+.subscribe-status {
+  margin: 12px 0 0;
+  min-height: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.subscribe-status.is-error {
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; padding-top: 42px; gap: 32px; }
+  .metrics-band { grid-template-columns: repeat(2, 1fr); }
+  .content-grid, .subscribe-grid, .feature-list { grid-template-columns: 1fr; }
+  .controls { position: static; }
+  .meaning-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; }
+  .nav-links { flex-wrap: wrap; gap: 14px; }
+  .metrics-band { grid-template-columns: 1fr 1fr; }
+  .article-card { grid-template-columns: 1fr; gap: 10px; padding: 18px; }
+  .subscribe-form, .benefit-card { padding: 20px; }
+}

@@ -20,6 +20,7 @@
         <div class="nav-links">
           <a href="#current">Current</a>
           <a href="#features">專題</a>
+          <a href="#subscribe">訂閱電子報</a>
           <a href="#archive">Archived</a>
         </div>
       </nav>
@@ -36,6 +37,7 @@
           </div>
           <div class="hero-actions">
             <a class="button primary" href="#current">進入本期</a>
+            <a class="button ghost-light" href="#subscribe">訂閱日報／週報</a>
             <a class="text-link" href="#features">瀏覽專題策展 <span aria-hidden="true">↗</span></a>
           </div>
         </div>
@@ -96,6 +98,82 @@
           <p>針對特定治療、疾病或研究爭點，由作者主動指定後進行跨期文獻整合。</p>
         </div>
         <div id="feature-list" class="feature-list"></div>
+      </section>
+
+      <section id="subscribe" class="subscribe-section" data-endpoint="https://neurology-newsletter-api.mmhneuro4139.workers.dev">
+        <div class="section-heading split-heading">
+          <div>
+            <p class="eyebrow">Newsletter · Daily &amp; Weekly</p>
+            <h2>訂閱神經前沿電子報</h2>
+          </div>
+          <p>自由選擇每日文獻速報或每週深度重點彙整（含最新《神經前沿週報》YouTube 影片與可追溯文獻出處），隨時可於信末一鍵調整或退訂刪除。</p>
+        </div>
+
+        <div class="subscribe-grid">
+          <div class="subscribe-benefits">
+            <article class="benefit-card">
+              <span class="benefit-tag">DAILY · 07:30</span>
+              <h3>每日文獻日報</h3>
+              <p>每天台北時間 07:30 寄送當日通過 PMID／DOI 驗證的失智症、腦中風、巴金森氏症與基礎神經科學文獻摘要與臨床意義。</p>
+            </article>
+            <article class="benefit-card">
+              <span class="benefit-tag">WEEKLY · 週日</span>
+              <h3>每週深度週報</h3>
+              <p>每週彙整高影響力期刊焦點、台灣與全球神經醫學重要動態，並附上當週《神經前沿週報》影片導讀與完整資料來源。</p>
+            </article>
+          </div>
+
+          <form id="subscribe-form" class="subscribe-form" novalidate>
+            <fieldset class="plan-fieldset">
+              <legend class="field-label">選擇訂閱方案</legend>
+              <div class="plan-options">
+                <label class="plan-card">
+                  <input type="radio" name="cadence" value="both" checked />
+                  <span><strong>日報 ＋ 週報（推薦）</strong><small>完整掌握每日新論文與每週深度整理</small></span>
+                </label>
+                <label class="plan-card">
+                  <input type="radio" name="cadence" value="daily" />
+                  <span><strong>僅收每日日報</strong><small>每天早晨快速瀏覽最新實證摘要</small></span>
+                </label>
+                <label class="plan-card">
+                  <input type="radio" name="cadence" value="weekly" />
+                  <span><strong>僅收每週週報</strong><small>每週一次精選頂刊與影片重點彙整</small></span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="email-row">
+              <label class="field-label" for="subscribe-email">電子郵件信箱</label>
+              <input id="subscribe-email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required />
+            </div>
+
+            <div class="hp-field" aria-hidden="true">
+              <label for="subscribe-hp">請勿填寫此欄位</label>
+              <input id="subscribe-hp" name="_hp" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <div class="consent-box">
+              <label class="consent-label">
+                <input id="subscribe-consent" name="consent" type="checkbox" />
+                <span>我已閱讀並同意下方《個人資料蒐集告知事項》，願意接收神經前沿電子報（採雙重驗證，點擊確認信後才生效）。</span>
+              </label>
+              <details class="pdpa-details">
+                <summary>展開查看個人資料保護法 §8 告知事項</summary>
+                <ul>
+                  <li><strong>蒐集者</strong>：陳培豪（神經前沿文獻雷達維護者）。</li>
+                  <li><strong>蒐集目的</strong>：寄送您所訂閱之神經科學日報、週報及訂閱異動／確認通知。</li>
+                  <li><strong>資料類別</strong>：僅蒐集電子郵件地址、訂閱頻率偏好與同意時間戳記，不蒐集姓名、病歷或醫療個資。</li>
+                  <li><strong>保存期間與地區</strong>：保存至您退訂為止；資料經 HTTPS 傳輸並儲存於獨立之 Cloudflare D1 私有資料庫。</li>
+                  <li><strong>利用對象與方式</strong>：僅透過電子郵件寄送服務商發送電子報，絕不轉售或提供第三方行銷使用。</li>
+                  <li><strong>當事人權利與影響</strong>：您可隨時點擊每封電子報底部連結調整頻率或一鍵退訂（系統將立即永久刪除您的資料）；若不提供電子郵件或未勾選同意，將無法完成訂閱。</li>
+                </ul>
+              </details>
+            </div>
+
+            <button id="subscribe-submit" class="button subscribe-btn" type="submit">送出訂閱申請</button>
+            <p id="subscribe-status" class="subscribe-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
       </section>
 
       <section id="archive" class="archive-section">

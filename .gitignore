@@ -1,3 +1,11 @@
 .publish-lock.json
 __pycache__/
 *.pyc
+newsletter-worker/.dev.vars
+newsletter-worker/.wrangler/
+newsletter-worker/node_modules/
+*.sqlite
+*.db
+subscribers*
+exports/
+preview_*.html

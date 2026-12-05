@@ -247,7 +247,76 @@ function bindEvents() {
   els.return_current.addEventListener("click", () => selectPeriod("current"));
 }
 
+function initNewsletterForm() {
+  const section = document.querySelector("#subscribe");
+  const form = document.querySelector("#subscribe-form");
+  const emailInput = document.querySelector("#subscribe-email");
+  const consentInput = document.querySelector("#subscribe-consent");
+  const hpInput = document.querySelector("#subscribe-hp");
+  const statusEl = document.querySelector("#subscribe-status");
+  const submitBtn = document.querySelector("#subscribe-submit");
+  if (!section || !form || !emailInput || !consentInput || !statusEl || !submitBtn) return;
+
+  const setStatus = (msg, isError = false) => {
+    statusEl.textContent = msg;
+    statusEl.classList.toggle("is-error", isError);
+  };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = emailInput.value.trim();
+    const cadence = form.querySelector('input[name="cadence"]:checked')?.value || "both";
+    const endpoint = (window.__NEWSLETTER_ENDPOINT__ || section.dataset.endpoint || "").trim();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setStatus("請輸入有效的電子郵件格式。", true);
+      emailInput.focus();
+      return;
+    }
+
+    if (!consentInput.checked) {
+      setStatus("請先勾選同意《個人資料蒐集告知事項》。", true);
+      consentInput.focus();
+      return;
+    }
+
+    // Fail-closed: if Worker endpoint is not yet configured, do not send any network request.
+    if (!endpoint) {
+      setStatus("電子報訂閱後端尚未啟用，請待網站完成部署設定後再試。", true);
+      return;
+    }
+
+    submitBtn.disabled = true;
+    setStatus("正在送出訂閱申請…", false);
+
+    try {
+      const res = await fetch(`${endpoint.replace(/\/$/, "")}/api/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          cadence,
+          consent: true,
+          _hp: hpInput ? hpInput.value : "",
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatus(payload.error || "訂閱申請未成功，請稍後再試。", true);
+        return;
+      }
+      setStatus(payload.message || "確認信已寄出，請至信箱點擊連結完成訂閱。", false);
+      form.reset();
+    } catch {
+      setStatus("目前無法連線至訂閱伺服器，請稍後再試。", true);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+}
+
 async function init() {
+  initNewsletterForm();
   try {
     const response = await fetch("./data/alerts.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -77,3 +77,10 @@ jobs:
           git push
         env:
           ISSUE_DATE: ${{ steps.generate.outputs.issue_date }}
+
+      - name: Dispatch daily newsletter if configured
+        if: github.event_name != 'workflow_dispatch' || !inputs.smoke_test
+        run: python scripts/send_newsletter.py --mode daily
+        env:
+          NEWSLETTER_DISPATCH_URL: ${{ secrets.NEWSLETTER_DISPATCH_URL }}
+          NEWSLETTER_DISPATCH_SECRET: ${{ secrets.NEWSLETTER_DISPATCH_SECRET }}

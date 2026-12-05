@@ -1,0 +1,316 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHandler } from "../src/index.js";
+
+function createMockDb() {
+  const subscribers = new Map(); // id -> row
+  const rateLimits = new Map();  // `${ip_hash}:${bucket}` -> count
+  const dispatchLogs = new Map();
+  let nextId = 1;
+
+  return {
+    subscribers,
+    rateLimits,
+    dispatchLogs,
+    prepare(sql) {
+      let params = [];
+      return {
+        bind(...args) {
+          params = args;
+          return this;
+        },
+        async first() {
+          if (sql.includes("FROM rate_limits")) {
+            const count = rateLimits.get(`${params[0]}:${params[1]}`);
+            return count !== undefined ? { count } : null;
+          }
+          if (sql.includes("FROM subscribers WHERE email = ?")) {
+            for (const row of subscribers.values()) {
+              if (row.email === params[0]) return { ...row };
+            }
+            return null;
+          }
+          if (sql.includes("FROM subscribers WHERE verify_token = ?")) {
+            for (const row of subscribers.values()) {
+              if (row.verify_token === params[0]) return { ...row };
+            }
+            return null;
+          }
+          if (sql.includes("FROM subscribers WHERE manage_token = ?")) {
+            for (const row of subscribers.values()) {
+              if (row.manage_token === params[0] && row.status === "active") return { ...row };
+            }
+            return null;
+          }
+          if (sql.includes("FROM dispatch_logs WHERE issue_key = ?")) {
+            return dispatchLogs.get(params[0]) || null;
+          }
+          return null;
+        },
+        async all() {
+          if (sql.includes("FROM subscribers WHERE status = 'active'")) {
+            const mode = params[0];
+            const results = [];
+            for (const row of subscribers.values()) {
+              if (row.status === "active" && (row.cadence === mode || row.cadence === "both")) {
+                results.push({ email: row.email, manage_token: row.manage_token });
+              }
+            }
+            return { results };
+          }
+          return { results: [] };
+        },
+        async run() {
+          if (sql.startsWith("INSERT INTO rate_limits")) {
+            const key = `${params[0]}:${params[1]}`;
+            rateLimits.set(key, (rateLimits.get(key) || 0) + 1);
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("INSERT INTO subscribers")) {
+            const id = nextId++;
+            subscribers.set(id, {
+              id,
+              email: params[0],
+              cadence: params[1],
+              status: "pending",
+              consent_version: params[2],
+              consented_at: params[3],
+              verify_token: params[4],
+              verify_expires_at: params[5],
+              manage_token: params[6],
+              created_at: params[7],
+              confirmed_at: null,
+              updated_at: params[8],
+            });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET status = 'active'")) {
+            const row = subscribers.get(params[2]);
+            if (!row) return { meta: { changes: 0 } };
+            row.status = "active";
+            row.verify_token = null;
+            row.verify_expires_at = null;
+            row.confirmed_at = row.confirmed_at || params[0];
+            row.updated_at = params[1];
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("SET cadence = ?, updated_at = ? WHERE manage_token = ?")) {
+            for (const row of subscribers.values()) {
+              if (row.manage_token === params[2] && row.status === "active") {
+                row.cadence = params[0];
+                row.updated_at = params[1];
+                return { meta: { changes: 1 } };
+              }
+            }
+            return { meta: { changes: 0 } };
+          }
+          if (sql.startsWith("DELETE FROM subscribers WHERE manage_token = ?")) {
+            let changes = 0;
+            for (const [id, row] of subscribers.entries()) {
+              if (row.manage_token === params[0]) {
+                subscribers.delete(id);
+                changes += 1;
+              }
+            }
+            return { meta: { changes } };
+          }
+          if (sql.startsWith("INSERT INTO dispatch_logs")) {
+            dispatchLogs.set(params[0], {
+              issue_key: params[0],
+              mode: params[1],
+              sent_count: params[2],
+              failed_count: params[3],
+              created_at: params[4],
+            });
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 0 } };
+        },
+      };
+    },
+  };
+}
+
+function makeEnv(db) {
+  return {
+    DB: db,
+    ALLOWED_ORIGIN: "https://a7662888.github.io",
+    SITE_URL: "https://a7662888.github.io/neurology-literature-alert/",
+    DISPATCH_SECRET: "super-secret-dispatch-token",
+    RATE_LIMIT_SALT: "test-salt",
+  };
+}
+
+test("fail-closed when consent is not true", async () => {
+  const db = createMockDb();
+  const sent = [];
+  const handler = createHandler({
+    sendMail: async (_env, msg) => sent.push(msg),
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+
+  const req = new Request("https://worker.example/api/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://a7662888.github.io" },
+    body: JSON.stringify({ email: "doc@example.com", cadence: "both", consent: false }),
+  });
+  const res = await handler.fetch(req, makeEnv(db));
+  assert.equal(res.status, 400);
+  assert.equal(db.subscribers.size, 0);
+  assert.equal(sent.length, 0);
+});
+
+test("honeypot traps bots without writing DB or sending mail", async () => {
+  const db = createMockDb();
+  const sent = [];
+  const handler = createHandler({
+    sendMail: async (_env, msg) => sent.push(msg),
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+
+  const req = new Request("https://worker.example/api/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://a7662888.github.io" },
+    body: JSON.stringify({ email: "bot@example.com", cadence: "daily", consent: true, _hp: "http://spam" }),
+  });
+  const res = await handler.fetch(req, makeEnv(db));
+  assert.equal(res.status, 200);
+  assert.equal(db.subscribers.size, 0);
+  assert.equal(sent.length, 0);
+});
+
+test("double opt-in, preference update, idempotent dispatch, and hard delete unsubscribe", async () => {
+  const db = createMockDb();
+  const sent = [];
+  const handler = createHandler({
+    sendMail: async (_env, msg) => sent.push(msg),
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+  const env = makeEnv(db);
+
+  // 1. Subscribe
+  const subRes = await handler.fetch(
+    new Request("https://worker.example/api/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://a7662888.github.io",
+        "CF-Connecting-IP": "1.2.3.4",
+      },
+      body: JSON.stringify({ email: "Reader@Example.com", cadence: "weekly", consent: true }),
+    }),
+    env
+  );
+  assert.equal(subRes.status, 200);
+  assert.equal(sent.length, 1);
+  const subRow = Array.from(db.subscribers.values())[0];
+  assert.equal(subRow.status, "pending");
+  assert.equal(subRow.email, "reader@example.com");
+
+  // 2. Confirm
+  const confirmRes = await handler.fetch(
+    new Request(`https://worker.example/api/confirm?token=${subRow.verify_token}`),
+    env
+  );
+  assert.equal(confirmRes.status, 200);
+  assert.equal(subRow.status, "active");
+  assert.equal(subRow.verify_token, null);
+
+  // 3. Switch preference to daily
+  const prefRes = await handler.fetch(
+    new Request("https://worker.example/api/preferences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: subRow.manage_token, cadence: "daily" }),
+    }),
+    env
+  );
+  assert.equal(prefRes.status, 200);
+  assert.equal(subRow.cadence, "daily");
+
+  // 4. Unauthorized dispatch rejected
+  const unauthRes = await handler.fetch(
+    new Request("https://worker.example/api/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer wrong" },
+      body: JSON.stringify({ issueKey: "daily-2026-12-06", mode: "daily", subject: "Test", html: "<p>Hi</p>" }),
+    }),
+    env
+  );
+  assert.equal(unauthRes.status, 401);
+
+  // 5. Authorized dispatch sends once and blocks duplicate issueKey
+  const disp1 = await handler.fetch(
+    new Request("https://worker.example/api/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.DISPATCH_SECRET}` },
+      body: JSON.stringify({ issueKey: "daily-2026-12-06", mode: "daily", subject: "Daily", html: "<body><p>Hi</p></body>", text: "Hi" }),
+    }),
+    env
+  );
+  const disp1Json = await disp1.json();
+  assert.equal(disp1.status, 200);
+  assert.equal(disp1Json.sentCount, 1);
+  assert.ok(sent[1].headers["List-Unsubscribe"]);
+
+  const disp2 = await handler.fetch(
+    new Request("https://worker.example/api/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.DISPATCH_SECRET}` },
+      body: JSON.stringify({ issueKey: "daily-2026-12-06", mode: "daily", subject: "Daily", html: "<body><p>Hi</p></body>", text: "Hi" }),
+    }),
+    env
+  );
+  const disp2Json = await disp2.json();
+  assert.equal(disp2Json.skipped, true);
+  assert.equal(sent.length, 2);
+
+  // 6. One-click unsubscribe deletes record completely
+  const unsubRes = await handler.fetch(
+    new Request(`https://worker.example/api/unsubscribe?token=${subRow.manage_token}&oneclick=1`, {
+      method: "POST",
+    }),
+    env
+  );
+  assert.equal(unsubRes.status, 200);
+  assert.equal(db.subscribers.size, 0);
+});
+
+test("rate limits repeated subscribe requests from same IP", async () => {
+  const db = createMockDb();
+  const handler = createHandler({
+    sendMail: async () => {},
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+  const env = makeEnv(db);
+
+  for (let i = 0; i < 5; i += 1) {
+    const r = await handler.fetch(
+      new Request("https://worker.example/api/subscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://a7662888.github.io",
+          "CF-Connecting-IP": "9.9.9.9",
+        },
+        body: JSON.stringify({ email: `u${i}@example.com`, cadence: "both", consent: true }),
+      }),
+      env
+    );
+    assert.equal(r.status, 200);
+  }
+
+  const blocked = await handler.fetch(
+    new Request("https://worker.example/api/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://a7662888.github.io",
+        "CF-Connecting-IP": "9.9.9.9",
+      },
+      body: JSON.stringify({ email: "u6@example.com", cadence: "both", consent: true }),
+    }),
+    env
+  );
+  assert.equal(blocked.status, 429);
+});
