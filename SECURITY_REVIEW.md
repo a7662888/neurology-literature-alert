@@ -24,7 +24,9 @@
 ## 3. Release Decision
 
 - **前端靜態頁與後端程式碼**：**PASS WITH EVIDENCE**
-  - Worker 單元測試（`node --test` 4/4 通過）、Playwright 4 情境實測與 4 機型實拍皆已通過。
+  - Worker 單元測試（`node --test` **7/7 通過**，含 `gas_relay` 成功與非 JSON／額度上限錯誤處理）、Playwright 4 情境實測與 4 機型實拍皆已通過。
   - Cloudflare Workers + D1 已部署至 `https://neurology-newsletter-api.mmhneuro4139.workers.dev`：實測 `GET /api/health` 回 HTTP 200（`{"ok":true,"service":"neurology-newsletter-api"}`），`POST /api/subscribe` 未同意（`consent: false`）回 HTTP 400（伺服器端 fail-closed 驗證通過）。
-  - `MAIL_API_KEY`（Resend send-only key）、`DISPATCH_SECRET`、`RATE_LIMIT_SALT` 均已存入 Cloudflare Worker Secrets，未落任何明碼檔或 git 歷史。
-  - **寄信網域提醒**：目前 `MAIL_FROM` 使用 Resend 預設沙盒 `onboarding@resend.dev`，在 Resend 後台完成自有網域（Domain）DNS 驗證前，僅能寄送至 Resend 帳號本人信箱。
+  - **外部讀者寄信通道（已於 2026-12-06 開通）**：已自 Resend 沙盒切換為 **Google Apps Script Mail Relay（`MAIL_PROVIDER = "gas_relay"`）**，使用 `MailApp.sendEmail` 原生透過 Google 寄信，僅請求最小權限 `https://www.googleapis.com/auth/script.send_mail`、零個資落地 Google；64 字元 `RELAY_SECRET` 存於 Apps Script Properties 與 Worker Secret `MAIL_API_KEY`，私有 Web App 網址存於 Worker Secret `MAIL_RELAY_URL`，`gas-mail-relay/.clasp.json` 已列入 `.gitignore`。
+  - 實測 `POST /api/subscribe`（測試信箱 `a7662888+exttest@gmail.com`，含 `Origin: https://a7662888.github.io`）回傳 **HTTP 200** 與 `Access-Control-Allow-Origin: https://a7662888.github.io` 並成功觸發確認信寄送；測試資料列與限流計數已自遠端 D1 清除。
+  - `MAIL_API_KEY`、`MAIL_RELAY_URL`、`DISPATCH_SECRET`、`RATE_LIMIT_SALT` 均已存入 Cloudflare Worker Secrets，未落任何明碼檔或 git 歷史。
+  - **額度說明**：目前使用個人 Gmail 免費每日上限 **100 封**；日後訂戶成長並完成自有網域（Domain）DNS 驗證後，僅需將 `MAIL_PROVIDER` 切回 `"resend"`（3,000 封／月）即可無痛升級。

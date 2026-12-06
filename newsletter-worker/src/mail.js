@@ -91,26 +91,67 @@ export async function sendMail(env, payload, fetchImpl = fetch) {
 
   const headersObj = payload.headers || {};
 
+  if (provider === "gas_relay") {
+    const relayUrl = (env.MAIL_RELAY_URL || "").trim();
+    if (!relayUrl) {
+      throw new Error("MAIL_RELAY_URL is not configured");
+    }
+    const match = from.match(/^(.*)<([^>]+)>$/);
+    const fromName = (match ? match[1].trim() : from.trim()) || "神經前沿每日文獻雷達";
+
+    const res = await fetchImpl(relayUrl, {
+      method: "POST",
+      redirect: "follow",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        secret: apiKey,
+        to: payload.to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text || "",
+        fromName,
+      }),
+    });
+    const raw = await res.text();
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      throw new Error(`GAS relay non-JSON error ${res.status}: ${raw.slice(0, 160)}`);
+    }
+    if (!res.ok || !data?.ok) {
+      throw new Error(`GAS relay error ${res.status}: ${data?.error || raw.slice(0, 160)}`);
+    }
+    return data;
+  }
+
   if (provider === "brevo") {
     const match = from.match(/^(.*)<([^>]+)>$/);
     const sender = match
       ? { name: match[1].trim(), email: match[2].trim() }
       : { email: from.trim() };
 
+    const brevoBody = {
+      sender,
+      to: [{ email: payload.to }],
+      subject: payload.subject,
+      htmlContent: payload.html,
+      textContent: payload.text,
+    };
+    if (Object.keys(headersObj).length > 0) {
+      brevoBody.headers = headersObj;
+    }
+
     const res = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
         "api-key": apiKey,
         "content-type": "application/json",
+        "User-Agent": "NeurologyFrontierWorker/1.0",
       },
-      body: JSON.stringify({
-        sender,
-        to: [{ email: payload.to }],
-        subject: payload.subject,
-        htmlContent: payload.html,
-        textContent: payload.text,
-        headers: headersObj,
-      }),
+      body: JSON.stringify(brevoBody),
     });
     if (!res.ok) {
       const msg = await res.text();

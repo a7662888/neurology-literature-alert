@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler } from "../src/index.js";
+import { sendMail } from "../src/mail.js";
 
 function createMockDb() {
   const subscribers = new Map(); // id -> row
@@ -341,4 +342,76 @@ test("returns CORS-enabled 503/502 JSON when sendMail fails", async () => {
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://a7662888.github.io");
   const data = await res.json();
   assert.match(data.error, /沙盒/);
+});
+
+test("gas_relay sends POST with secret/fromName and returns quota on ok:true", async () => {
+  let capturedUrl = "";
+  let capturedOpts = null;
+  const mockFetch = async (url, opts) => {
+    capturedUrl = url;
+    capturedOpts = opts;
+    return new Response(JSON.stringify({ ok: true, remainingDailyQuota: 99 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const result = await sendMail(
+    {
+      MAIL_PROVIDER: "gas_relay",
+      MAIL_RELAY_URL: "https://script.google.com/macros/s/test-deploy/exec",
+      MAIL_API_KEY: "secret-abc",
+      MAIL_FROM: "神經前沿每日文獻雷達 <a7662888@gmail.com>",
+    },
+    {
+      to: "reader@example.com",
+      subject: "測試主旨",
+      html: "<p>Hello</p>",
+      text: "Hello",
+    },
+    mockFetch
+  );
+
+  assert.equal(capturedUrl, "https://script.google.com/macros/s/test-deploy/exec");
+  assert.equal(capturedOpts.method, "POST");
+  assert.equal(capturedOpts.redirect, "follow");
+  const body = JSON.parse(capturedOpts.body);
+  assert.equal(body.secret, "secret-abc");
+  assert.equal(body.to, "reader@example.com");
+  assert.equal(body.fromName, "神經前沿每日文獻雷達");
+  assert.equal(result.ok, true);
+  assert.equal(result.remainingDailyQuota, 99);
+});
+
+test("gas_relay throws on ok:false or non-JSON HTML error response", async () => {
+  await assert.rejects(
+    () =>
+      sendMail(
+        {
+          MAIL_PROVIDER: "gas_relay",
+          MAIL_RELAY_URL: "https://script.google.com/macros/s/test-deploy/exec",
+          MAIL_API_KEY: "secret-abc",
+        },
+        { to: "reader@example.com", subject: "Subj", html: "<p>Hi</p>" },
+        async () =>
+          new Response(JSON.stringify({ ok: false, error: "Daily Gmail quota exhausted" }), {
+            status: 200,
+          })
+      ),
+    /Daily Gmail quota exhausted/
+  );
+
+  await assert.rejects(
+    () =>
+      sendMail(
+        {
+          MAIL_PROVIDER: "gas_relay",
+          MAIL_RELAY_URL: "https://script.google.com/macros/s/test-deploy/exec",
+          MAIL_API_KEY: "secret-abc",
+        },
+        { to: "reader@example.com", subject: "Subj", html: "<p>Hi</p>" },
+        async () => new Response("<!doctype html><html>Sign in</html>", { status: 200 })
+      ),
+    /GAS relay non-JSON error 200/
+  );
 });

@@ -202,6 +202,11 @@ async function handleSubscribe(request, env, deps) {
   } catch (err) {
     const msg = String(err?.message || err || "");
     console.error("sendMail failed in subscribe:", msg.slice(0, 240));
+    if (msg.includes("Daily Gmail quota exhausted")) {
+      return jsonResponse({
+        error: "今日電子報免費寄信額度已達上限，請明天再試。",
+      }, 503, request, env);
+    }
     if (msg.includes("only send testing emails") || msg.includes("verify a domain")) {
       return jsonResponse({
         error: "目前寄信服務處於 Resend 沙盒測試模式（尚未驗證自有網域），僅能寄送確認信至帳號本人信箱。",

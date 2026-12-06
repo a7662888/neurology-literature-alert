@@ -9,3 +9,4 @@ newsletter-worker/node_modules/
 subscribers*
 exports/
 preview_*.html
+gas-mail-relay/.clasp.json
