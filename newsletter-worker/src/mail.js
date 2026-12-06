@@ -82,7 +82,7 @@ export function wrapNewsletterFooter({ html, text, manageUrl, unsubscribeUrl }) 
 
 export async function sendMail(env, payload, fetchImpl = fetch) {
   const provider = (env.MAIL_PROVIDER || "resend").toLowerCase();
-  const apiKey = env.MAIL_API_KEY;
+  const apiKey = (env.MAIL_API_KEY || "").trim();
   const from = env.MAIL_FROM || "神經前沿文獻雷達 <onboarding@resend.dev>";
 
   if (!apiKey) {
@@ -119,20 +119,25 @@ export async function sendMail(env, payload, fetchImpl = fetch) {
     return await res.json();
   }
 
+  const resendBody = {
+    from,
+    to: [payload.to],
+    subject: payload.subject,
+    html: payload.html,
+    text: payload.text,
+  };
+  if (Object.keys(headersObj).length > 0) {
+    resendBody.headers = headersObj;
+  }
+
   const res = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "content-type": "application/json",
+      "User-Agent": "NeurologyFrontierWorker/1.0",
     },
-    body: JSON.stringify({
-      from,
-      to: [payload.to],
-      subject: payload.subject,
-      html: payload.html,
-      text: payload.text,
-      headers: headersObj,
-    }),
+    body: JSON.stringify(resendBody),
   });
   if (!res.ok) {
     const msg = await res.text();

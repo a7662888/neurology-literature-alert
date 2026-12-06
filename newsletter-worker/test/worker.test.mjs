@@ -314,3 +314,31 @@ test("rate limits repeated subscribe requests from same IP", async () => {
   );
   assert.equal(blocked.status, 429);
 });
+
+test("returns CORS-enabled 503/502 JSON when sendMail fails", async () => {
+  const db = createMockDb();
+  const handler = createHandler({
+    sendMail: async () => {
+      throw new Error("Resend error 403: You can only send testing emails to your own email address");
+    },
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+  const env = makeEnv(db);
+
+  const res = await handler.fetch(
+    new Request("https://worker.example/api/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://a7662888.github.io",
+        "CF-Connecting-IP": "5.5.5.5",
+      },
+      body: JSON.stringify({ email: "other@example.com", cadence: "both", consent: true }),
+    }),
+    env
+  );
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://a7662888.github.io");
+  const data = await res.json();
+  assert.match(data.error, /沙盒/);
+});

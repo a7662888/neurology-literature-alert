@@ -6,7 +6,7 @@ compatibility_date = "2026-09-01"
 ALLOWED_ORIGIN = "https://a7662888.github.io"
 SITE_URL = "https://a7662888.github.io/neurology-literature-alert/"
 MAIL_PROVIDER = "resend"
-MAIL_FROM = "神經前沿文獻雷達 <onboarding@resend.dev>"
+MAIL_FROM = "Neurology Frontier <onboarding@resend.dev>"
 
 [[d1_databases]]
 binding = "DB"

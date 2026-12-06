@@ -197,7 +197,20 @@ async function handleSubscribe(request, env, deps) {
   const confirmUrl = `${baseUrl}/api/confirm?token=${encodeURIComponent(verifyToken)}`;
   const mailContent = buildConfirmEmail({ siteUrl, confirmUrl, cadence });
 
-  await deps.sendMail(env, { to: email, ...mailContent });
+  try {
+    await deps.sendMail(env, { to: email, ...mailContent });
+  } catch (err) {
+    const msg = String(err?.message || err || "");
+    console.error("sendMail failed in subscribe:", msg.slice(0, 240));
+    if (msg.includes("only send testing emails") || msg.includes("verify a domain")) {
+      return jsonResponse({
+        error: "目前寄信服務處於 Resend 沙盒測試模式（尚未驗證自有網域），僅能寄送確認信至帳號本人信箱。",
+      }, 503, request, env);
+    }
+    return jsonResponse({
+      error: "確認信寄送失敗，請稍後再試。",
+    }, 502, request, env);
+  }
 
   return jsonResponse({
     ok: true,
@@ -425,32 +438,37 @@ export function createHandler(overrides = {}) {
 
   return {
     async fetch(request, env) {
-      const url = new URL(request.url);
-      if (request.method === "OPTIONS") {
-        return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+      try {
+        const url = new URL(request.url);
+        if (request.method === "OPTIONS") {
+          return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+        }
+        if (url.pathname === "/api/health" && request.method === "GET") {
+          return jsonResponse({ ok: true, service: "neurology-newsletter-api" }, 200, request, env);
+        }
+        if (url.pathname === "/api/subscribe" && request.method === "POST") {
+          return await handleSubscribe(request, env, deps);
+        }
+        if (url.pathname === "/api/confirm" && request.method === "GET") {
+          return await handleConfirm(request, env, deps);
+        }
+        if (url.pathname === "/api/preferences" && request.method === "GET") {
+          return await handlePreferencesGet(request, env);
+        }
+        if (url.pathname === "/api/preferences" && request.method === "POST") {
+          return await handlePreferencesPost(request, env, deps);
+        }
+        if (url.pathname === "/api/unsubscribe" && (request.method === "GET" || request.method === "POST")) {
+          return await handleUnsubscribe(request, env);
+        }
+        if (url.pathname === "/api/dispatch" && request.method === "POST") {
+          return await handleDispatch(request, env, deps);
+        }
+        return jsonResponse({ error: "Not found" }, 404, request, env);
+      } catch (err) {
+        console.error("Unhandled worker error:", String(err?.message || err || "").slice(0, 200));
+        return jsonResponse({ error: "伺服器暫時發生錯誤，請稍後再試。" }, 500, request, env);
       }
-      if (url.pathname === "/api/health" && request.method === "GET") {
-        return jsonResponse({ ok: true, service: "neurology-newsletter-api" }, 200, request, env);
-      }
-      if (url.pathname === "/api/subscribe" && request.method === "POST") {
-        return handleSubscribe(request, env, deps);
-      }
-      if (url.pathname === "/api/confirm" && request.method === "GET") {
-        return handleConfirm(request, env, deps);
-      }
-      if (url.pathname === "/api/preferences" && request.method === "GET") {
-        return handlePreferencesGet(request, env);
-      }
-      if (url.pathname === "/api/preferences" && request.method === "POST") {
-        return handlePreferencesPost(request, env, deps);
-      }
-      if (url.pathname === "/api/unsubscribe" && (request.method === "GET" || request.method === "POST")) {
-        return handleUnsubscribe(request, env);
-      }
-      if (url.pathname === "/api/dispatch" && request.method === "POST") {
-        return handleDispatch(request, env, deps);
-      }
-      return jsonResponse({ error: "Not found" }, 404, request, env);
     },
   };
 }
