@@ -415,3 +415,46 @@ test("gas_relay throws on ok:false or non-JSON HTML error response", async () =>
     /GAS relay non-JSON error 200/
   );
 });
+
+test("owner-notify enforces bearer auth and sends strictly to OWNER_EMAIL", async () => {
+  const db = createMockDb();
+  const sent = [];
+  const handler = createHandler({
+    sendMail: async (_env, msg) => sent.push(msg),
+    now: () => new Date("2026-12-06T01:00:00Z"),
+  });
+  const env = {
+    ...makeEnv(db),
+    OWNER_NOTIFY_SECRET: "owner-secret-xyz",
+    OWNER_EMAIL: "owner@example.com",
+  };
+
+  const unauth = await handler.fetch(
+    new Request("https://worker.example/api/owner-notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer wrong" },
+      body: JSON.stringify({ subject: "Hi", html: "<p>Hi</p>" }),
+    }),
+    env
+  );
+  assert.equal(unauth.status, 401);
+
+  const ok = await handler.fetch(
+    new Request("https://worker.example/api/owner-notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer owner-secret-xyz" },
+      body: JSON.stringify({
+        to: "attacker@evil.com",
+        subject: "週五選題預告",
+        html: "<p>Preview</p>",
+        text: "Preview",
+      }),
+    }),
+    env
+  );
+  assert.equal(ok.status, 200);
+  const json = await ok.json();
+  assert.equal(json.to, "owner@example.com");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "owner@example.com");
+});

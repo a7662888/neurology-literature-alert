@@ -435,6 +435,38 @@ async function handleDispatch(request, env, deps) {
   return jsonResponse({ ok: true, issueKey, mode, sentCount, failedCount }, 200, request, env);
 }
 
+async function handleOwnerNotify(request, env, deps) {
+  const auth = request.headers.get("Authorization") || "";
+  const expected = env.OWNER_NOTIFY_SECRET ? `Bearer ${env.OWNER_NOTIFY_SECRET}` : "";
+  if (!expected || !constantTimeEqual(auth, expected)) {
+    return jsonResponse({ error: "Unauthorized" }, 401, request, env);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON" }, 400, request, env);
+  }
+
+  const subject = String(body.subject || "").replace(/[\r\n]+/g, " ").trim();
+  const html = String(body.html || "");
+  const text = String(body.text || "");
+  if (!subject || subject.length > 200 || !html) {
+    return jsonResponse({ error: "Missing required subject or html" }, 400, request, env);
+  }
+
+  const ownerEmail = (env.OWNER_EMAIL || "a7662888@gmail.com").trim();
+  await deps.sendMail(env, {
+    to: ownerEmail,
+    subject,
+    html,
+    text: text || subject,
+  });
+
+  return jsonResponse({ ok: true, to: ownerEmail }, 200, request, env);
+}
+
 export function createHandler(overrides = {}) {
   const deps = {
     sendMail: overrides.sendMail || sendMail,
@@ -468,6 +500,9 @@ export function createHandler(overrides = {}) {
         }
         if (url.pathname === "/api/dispatch" && request.method === "POST") {
           return await handleDispatch(request, env, deps);
+        }
+        if (url.pathname === "/api/owner-notify" && request.method === "POST") {
+          return await handleOwnerNotify(request, env, deps);
         }
         return jsonResponse({ error: "Not found" }, 404, request, env);
       } catch (err) {

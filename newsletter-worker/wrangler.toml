@@ -7,6 +7,7 @@ ALLOWED_ORIGIN = "https://a7662888.github.io"
 SITE_URL = "https://a7662888.github.io/neurology-literature-alert/"
 MAIL_PROVIDER = "gas_relay"
 MAIL_FROM = "神經前沿每日文獻雷達 <a7662888@gmail.com>"
+OWNER_EMAIL = "a7662888@gmail.com"
 
 [[d1_databases]]
 binding = "DB"
