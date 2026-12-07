@@ -43,6 +43,10 @@ function createMockDb() {
             }
             return null;
           }
+          if (sql.includes("COUNT(*) AS count FROM subscribers")) {
+            return { count: [...subscribers.values()].filter(row =>
+              row.status === "pending" && [params[0], "both"].includes(row.cadence)).length };
+          }
           if (sql.includes("FROM dispatch_logs WHERE issue_key = ?")) {
             return dispatchLogs.get(params[0]) || null;
           }
@@ -116,13 +120,19 @@ function createMockDb() {
             return { meta: { changes } };
           }
           if (sql.startsWith("INSERT INTO dispatch_logs")) {
-            dispatchLogs.set(params[0], {
-              issue_key: params[0],
-              mode: params[1],
-              sent_count: params[2],
-              failed_count: params[3],
-              created_at: params[4],
-            });
+            const [issue_key, mode, created_at] = params;
+            const prev = dispatchLogs.get(issue_key);
+            if (prev && (prev.sent_count !== 0 || prev.failed_count !== 0 || prev.mode !== mode)) {
+              return { meta: { changes: 0 } };
+            }
+            dispatchLogs.set(issue_key, { issue_key, mode, sent_count: -1, failed_count: 0, created_at });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE dispatch_logs SET sent_count")) {
+            const [sent_count, failed_count, key] = params;
+            const row = dispatchLogs.get(key);
+            if (!row || row.sent_count !== -1) return { meta: { changes: 0 } };
+            Object.assign(row, { sent_count, failed_count });
             return { meta: { changes: 1 } };
           }
           return { meta: { changes: 0 } };
@@ -457,4 +467,78 @@ test("owner-notify enforces bearer auth and sends strictly to OWNER_EMAIL", asyn
   assert.equal(json.to, "owner@example.com");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, "owner@example.com");
+});
+
+function dispatchIssue(handler, env, mode = "daily", issueKey = "daily-2026-12-07") {
+  return handler.fetch(
+    new Request("https://worker.example/api/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.DISPATCH_SECRET },
+      body: JSON.stringify({ issueKey, mode, subject: "Test", html: "<p>Hi</p>" }),
+    }), env,
+  ).then(res => res.json());
+}
+
+test("no eligible recipients leaves the issue open; pending is not sent", async () => {
+  const db = createMockDb();
+  const env = makeEnv(db);
+  const sent = [];
+  const handler = createHandler({ sendMail: async (_env, msg) => sent.push(msg.to) });
+  db.subscribers.set(1, { email: "pending@example.com", manage_token: "one", status: "pending", cadence: "both" });
+  db.subscribers.set(2, { email: "weekly@example.com", manage_token: "two", status: "active", cadence: "weekly" });
+  const empty = await dispatchIssue(handler, env);
+  assert.equal(empty.reason, "no_eligible_recipients");
+  assert.equal(empty.pendingForMode, 1);
+  assert.equal(empty.sentCount, 0);
+  assert.equal(db.dispatchLogs.size, 0);
+  assert.deepEqual(sent, []);
+  db.subscribers.get(1).status = "active";
+  assert.equal((await dispatchIssue(handler, env)).sentCount, 1);
+  assert.deepEqual(sent, ["pending@example.com"]);
+  assert.equal((await dispatchIssue(handler, env)).reason, "already_dispatched");
+});
+
+test("legacy zero/zero is reclaimable, but a failed or unresolved issue is held", async () => {
+  const db = createMockDb();
+  const env = makeEnv(db);
+  const sent = [];
+  const handler = createHandler({ sendMail: async (_env, msg) => sent.push(msg.to) });
+  db.subscribers.set(1, { email: "daily@example.com", manage_token: "one", status: "active", cadence: "daily" });
+  for (const [key, sent_count, failed_count] of [["legacy", 0, 0], ["failed", 0, 1], ["claimed", -1, 0]]) {
+    db.dispatchLogs.set(key, { issue_key: key, mode: "daily", sent_count, failed_count });
+  }
+  assert.equal((await dispatchIssue(handler, env, "daily", "legacy")).sentCount, 1);
+  assert.equal((await dispatchIssue(handler, env, "daily", "failed")).reason, "previous_attempt_has_failures");
+  assert.equal((await dispatchIssue(handler, env, "daily", "claimed")).reason, "dispatch_claimed");
+  assert.equal(sent.length, 1);
+});
+
+test("overlapping dispatch requests call the provider only once", async () => {
+  const db = createMockDb();
+  const env = makeEnv(db);
+  let called = 0;
+  let start, release;
+  const started = new Promise(resolve => { start = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const handler = createHandler({ sendMail: async () => { called++; start(); await gate; } });
+  db.subscribers.set(1, { email: "daily@example.com", manage_token: "one", status: "active", cadence: "daily" });
+  const first = dispatchIssue(handler, env);
+  await started;
+  assert.equal((await dispatchIssue(handler, env)).reason, "dispatch_claimed");
+  release();
+  assert.equal((await first).outcome, "sent");
+  assert.equal(called, 1);
+});
+
+test("partial delivery is explicitly reported and never automatically repeated", async () => {
+  const db = createMockDb();
+  const env = makeEnv(db);
+  let called = 0;
+  const handler = createHandler({ sendMail: async () => { if (++called === 2) throw new Error("provider"); } });
+  db.subscribers.set(1, { email: "first@example.com", manage_token: "one", status: "active", cadence: "both" });
+  db.subscribers.set(2, { email: "second@example.com", manage_token: "two", status: "active", cadence: "weekly" });
+  const result = await dispatchIssue(handler, env, "weekly", "weekly-test");
+  assert.deepEqual([result.outcome, result.sentCount, result.failedCount], ["partial", 1, 1]);
+  assert.equal((await dispatchIssue(handler, env, "weekly", "weekly-test")).reason, "previous_attempt_has_failures");
+  assert.equal(called, 2);
 });

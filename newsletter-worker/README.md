@@ -35,3 +35,10 @@
    - 在 GitHub Repo `Settings → Secrets and variables → Actions` 新增：
      - `NEWSLETTER_DISPATCH_URL` = `https://neurology-newsletter-api.mmhneuro4139.workers.dev`
      - `NEWSLETTER_DISPATCH_SECRET` = 與步驟 3 相同的隨機字串
+
+## 派送結果判讀
+
+- `no_eligible_recipients`：沒有符合當期頻率且已驗證的訂戶；不記為完成。驗證仍採雙重確認，不能代訂戶啟用。
+- 歷史的寄出 0、失敗 0 紀錄代表沒有嘗試寄信；只有例行流程再次提出該期且有合資格訂戶時才重新處理，不會掃描或補寄全部舊期。
+- `dispatch_claimed`：已有執行權被取得；若長時間未完成，請核對寄信服務紀錄，勿直接重發。資料列 `sent_count=-1` 代表未確認結果，非成功。
+- 有失敗的既往派送不自動重發，以免收件人收到重複信。先查寄信服務紀錄，再個別處理。

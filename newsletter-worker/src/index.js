@@ -389,12 +389,17 @@ async function handleDispatch(request, env, deps) {
     return jsonResponse({ error: "Missing required dispatch fields" }, 400, request, env);
   }
 
-  const alreadySent = await env.DB.prepare(
-    "SELECT issue_key, sent_count FROM dispatch_logs WHERE issue_key = ?"
+  const previous = await env.DB.prepare(
+    "SELECT issue_key, sent_count, failed_count FROM dispatch_logs WHERE issue_key = ?"
   ).bind(issueKey).first();
 
-  if (alreadySent) {
-    return jsonResponse({ ok: true, skipped: true, reason: "already_dispatched", issueKey }, 200, request, env);
+  if (previous && (previous.sent_count !== 0 || previous.failed_count !== 0)) {
+    const reason = previous.sent_count < 0 ? "dispatch_claimed" :
+      previous.failed_count > 0 ? "previous_attempt_has_failures" : "already_dispatched";
+    return jsonResponse({
+      ok: true, skipped: true, reason, issueKey,
+      sentCount: Math.max(0, previous.sent_count), failedCount: previous.failed_count,
+    }, 200, request, env);
   }
 
   const rows = await env.DB.prepare(
@@ -402,6 +407,29 @@ async function handleDispatch(request, env, deps) {
   ).bind(mode).all();
 
   const list = rows.results || [];
+  if (list.length === 0) {
+    // A no-recipient run sends nothing and must not close the issue.
+    const pending = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM subscribers WHERE status = 'pending' AND (cadence = ? OR cadence = 'both')"
+    ).bind(mode).first();
+    return jsonResponse({
+      ok: true, skipped: true, reason: "no_eligible_recipients", issueKey, mode,
+      recipientCount: 0, pendingForMode: pending?.count ?? 0, sentCount: 0, failedCount: 0,
+    }, 200, request, env);
+  }
+
+  // Claim the issue atomically before contacting the provider. Legacy rows with no
+  // send attempts are reclaimable. A claim with an unknown outcome is deliberately
+  // not reclaimed: a crash after acceptance could otherwise resend the issue.
+  const claim = await env.DB.prepare(
+    "INSERT INTO dispatch_logs (issue_key, mode, sent_count, failed_count, created_at) VALUES (?, ?, -1, 0, ?) " +
+    "ON CONFLICT(issue_key) DO UPDATE SET sent_count = -1, created_at = excluded.created_at " +
+    "WHERE dispatch_logs.sent_count = 0 AND dispatch_logs.failed_count = 0 AND dispatch_logs.mode = excluded.mode"
+  ).bind(issueKey, mode, deps.now().toISOString()).run();
+  if (!claim.meta?.changes) {
+    return jsonResponse({ ok: true, skipped: true, reason: "dispatch_claimed", issueKey }, 200, request, env);
+  }
+
   const origin = new URL(request.url).origin;
   let sentCount = 0;
   let failedCount = 0;
@@ -428,11 +456,15 @@ async function handleDispatch(request, env, deps) {
     }
   }
 
-  await env.DB.prepare(
-    "INSERT INTO dispatch_logs (issue_key, mode, sent_count, failed_count, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).bind(issueKey, mode, sentCount, failedCount, deps.now().toISOString()).run();
+  const finalized = await env.DB.prepare(
+    "UPDATE dispatch_logs SET sent_count = ?, failed_count = ? WHERE issue_key = ? AND sent_count = -1"
+  ).bind(sentCount, failedCount, issueKey).run();
+  if (!finalized.meta?.changes) throw new Error("Dispatch claim missing when recording outcome");
 
-  return jsonResponse({ ok: true, issueKey, mode, sentCount, failedCount }, 200, request, env);
+  return jsonResponse({
+    ok: true, issueKey, mode, recipientCount: list.length, sentCount, failedCount,
+    outcome: failedCount === 0 ? "sent" : sentCount === 0 ? "failed" : "partial",
+  }, 200, request, env);
 }
 
 async function handleOwnerNotify(request, env, deps) {
