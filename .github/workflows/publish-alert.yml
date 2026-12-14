@@ -1,6 +1,10 @@
 name: Publish daily neurology literature alert
 
 on:
+  # Primary trigger: Cloudflare Worker cron (newsletter-worker/wrangler.toml)
+  # calls workflow_dispatch at 07:30 / 08:30 / 12:05 Taipei, because GitHub's
+  # schedule events have been arriving 10+ hours late. These GitHub schedules
+  # stay as a backup; late runs that land before the next window skip quietly.
   schedule:
     # Pre-wake at 07:15 Asia/Taipei, then wait in the runner until 07:30.
     - cron: "15 23 * * *"
@@ -45,6 +49,7 @@ jobs:
           python-version: "3.12"
 
       - name: Wait for 07:30 publish window
+        id: window
         if: github.event_name == 'schedule'
         run: python scripts/wait_for_publish_window.py
 
@@ -55,7 +60,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
       - name: Generate verified alert
-        if: github.event_name != 'workflow_dispatch' || !inputs.smoke_test
+        if: steps.window.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.smoke_test)
         id: generate
         run: python scripts/cloud_publish.py
         env:
@@ -64,7 +69,7 @@ jobs:
           ANTHROPIC_MODEL: claude-sonnet-5
 
       - name: Commit and push when data changed
-        if: github.event_name != 'workflow_dispatch' || !inputs.smoke_test
+        if: steps.window.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.smoke_test)
         run: |
           if [ -z "$(git status --porcelain -- data/alerts.json data/alerts.js knowledge-notes)" ]; then
             echo "No alert changes."
@@ -79,7 +84,7 @@ jobs:
           ISSUE_DATE: ${{ steps.generate.outputs.issue_date }}
 
       - name: Dispatch daily newsletter if configured
-        if: github.event_name != 'workflow_dispatch' || !inputs.smoke_test
+        if: steps.window.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.smoke_test)
         run: python scripts/send_newsletter.py --mode daily
         env:
           NEWSLETTER_DISPATCH_URL: ${{ secrets.NEWSLETTER_DISPATCH_URL }}

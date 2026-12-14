@@ -1,6 +1,8 @@
 name: Send weekly neurology newsletter
 
 on:
+  # Primary trigger: Cloudflare Worker cron "0 1 * * SUN" via workflow_dispatch.
+  # This GitHub schedule is a backup (it has been arriving ~13 hours late).
   schedule:
     # 09:00 Asia/Taipei every Sunday = 01:00 UTC Sunday
     - cron: "0 1 * * 0"
