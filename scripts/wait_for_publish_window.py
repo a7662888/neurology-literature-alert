@@ -12,7 +12,10 @@ from datetime import datetime, timedelta, timezone
 TAIPEI = timezone(timedelta(hours=8))
 TARGET_HOUR = 7
 TARGET_MINUTE = 30
-MAX_WAIT_SECONDS = 20 * 60
+# Cloudflare cron dispatches at 06:55 Taipei, 35 minutes before the window;
+# allow waiting that long (plus slack). Runs landing even earlier are delayed
+# GitHub schedules for a previous day and skip quietly instead.
+MAX_WAIT_SECONDS = 45 * 60
 
 
 class TooEarly(Exception):
