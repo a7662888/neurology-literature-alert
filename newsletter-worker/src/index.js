@@ -505,10 +505,10 @@ async function handleOwnerNotify(request, env, deps) {
 // matching workflow via workflow_dispatch. The workflows are idempotent, so a
 // duplicate run (from a late GitHub schedule) is harmless.
 export const CRON_WORKFLOWS = {
-  "30 23 * * *": "publish-alert.yml", // 07:30 Asia/Taipei daily publish
-  "30 0 * * *": "publish-alert.yml", // 08:30 Asia/Taipei retry
-  "5 4 * * *": "publish-alert.yml", // 12:05 Asia/Taipei watchdog
-  "0 1 * * SUN": "weekly-newsletter.yml", // 09:00 Asia/Taipei Sunday weekly
+  "55 22 * * *": "publish-alert.yml", // 06:55 Asia/Taipei daily publish
+  "27 0 * * *": "publish-alert.yml", // 08:27 Asia/Taipei retry
+  "37 4 * * *": "publish-alert.yml", // 12:37 Asia/Taipei watchdog
+  "55 0 * * SUN": "weekly-newsletter.yml", // 08:55 Asia/Taipei Sunday weekly
 };
 
 export async function dispatchWorkflowForCron(cron, env, fetchImpl = fetch) {

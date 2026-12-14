@@ -551,21 +551,21 @@ test("scheduled cron dispatches the mapped GitHub workflow", async () => {
   };
   const handler = createHandler({ fetch: fakeFetch });
   const env = { GITHUB_DISPATCH_TOKEN: "tok" };
-  const result = await handler.scheduled({ cron: "30 23 * * *" }, env, { waitUntil() {} });
+  const result = await handler.scheduled({ cron: "55 22 * * *" }, env, { waitUntil() {} });
   assert.equal(result.ok, true);
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /actions\/workflows\/publish-alert\.yml\/dispatches$/);
   assert.equal(calls[0].init.headers.Authorization, "Bearer tok");
   assert.deepEqual(JSON.parse(calls[0].init.body), { ref: "main" });
 
-  await handler.scheduled({ cron: "0 1 * * SUN" }, env, {});
+  await handler.scheduled({ cron: "55 0 * * SUN" }, env, {});
   assert.match(calls[1].url, /weekly-newsletter\.yml\/dispatches$/);
 });
 
 test("scheduled cron without token does not call GitHub", async () => {
   let called = false;
   const handler = createHandler({ fetch: async () => { called = true; return new Response(null, { status: 204 }); } });
-  const result = await handler.scheduled({ cron: "30 23 * * *" }, {}, {});
+  const result = await handler.scheduled({ cron: "55 22 * * *" }, {}, {});
   assert.equal(result.ok, false);
   assert.equal(result.reason, "missing_token");
   assert.equal(called, false);
@@ -574,7 +574,7 @@ test("scheduled cron without token does not call GitHub", async () => {
 test("scheduled cron surfaces GitHub errors", async () => {
   const handler = createHandler({ fetch: async () => new Response("Bad credentials", { status: 401 }) });
   await assert.rejects(
-    handler.scheduled({ cron: "5 4 * * *" }, { GITHUB_DISPATCH_TOKEN: "x" }, {}),
+    handler.scheduled({ cron: "37 4 * * *" }, { GITHUB_DISPATCH_TOKEN: "x" }, {}),
     /HTTP 401/
   );
 });

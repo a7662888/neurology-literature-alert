@@ -39,7 +39,7 @@
 ## 準時觸發每日發布與週報（Cron Triggers）
 
 GitHub 自身的排程事件延遲嚴重，因此由本 Worker 的 Cron Triggers 準時呼叫 GitHub `workflow_dispatch`
-（台北 07:30、08:30、12:05 每日發布；週日 09:00 週報，設定在 `wrangler.toml` 的 `[triggers]`）。
+（台北 06:55、08:27、12:37 每日發布；週日 08:55 週報，設定在 `wrangler.toml` 的 `[triggers]`）。
 
 1. 在 GitHub 建立 fine-grained personal access token：Repository access 只選
    `a7662888/neurology-literature-alert`，Permissions 的 **Actions** 設為 Read and write，其餘不給。
@@ -50,7 +50,7 @@ GitHub 自身的排程事件延遲嚴重，因此由本 Worker 的 Cron Triggers
    ```
 3. 驗證：Cloudflare 儀表板 → Workers → neurology-newsletter-api → Settings → Triggers 應顯示 4 個 Cron；
    隔天早上 GitHub Actions 應出現事件為 `workflow_dispatch` 的執行紀錄。
-   本機可用 `wrangler dev --test-scheduled` 後開 `http://localhost:8787/__scheduled?cron=30+23+*+*+*` 測試。
+   本機可用 `wrangler dev --test-scheduled` 後開 `http://localhost:8787/__scheduled?cron=55+22+*+*+*` 測試。
 
 ## 派送結果判讀
 

@@ -19,4 +19,4 @@ database_id = "4d48d176-983f-4823-8cd2-f8b45eea0b9c"
 # Requires the secret GITHUB_DISPATCH_TOKEN (fine-grained PAT, this repo only,
 # Actions: Read and write). Keep these strings in sync with CRON_WORKFLOWS.
 [triggers]
-crons = ["30 23 * * *", "30 0 * * *", "5 4 * * *", "0 1 * * SUN"]
+crons = ["55 22 * * *", "27 0 * * *", "37 4 * * *", "55 0 * * SUN"]

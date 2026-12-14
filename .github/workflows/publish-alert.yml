@@ -2,7 +2,7 @@ name: Publish daily neurology literature alert
 
 on:
   # Primary trigger: Cloudflare Worker cron (newsletter-worker/wrangler.toml)
-  # calls workflow_dispatch at 07:30 / 08:30 / 12:05 Taipei, because GitHub's
+  # calls workflow_dispatch at 06:55 / 08:27 / 12:37 Taipei, because GitHub's
   # schedule events have been arriving 10+ hours late. These GitHub schedules
   # stay as a backup; late runs that land before the next window skip quietly.
   schedule:

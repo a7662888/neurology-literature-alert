@@ -34,8 +34,8 @@
 
 ## 雲端自動發布
 
-主要觸發：Cloudflare Worker（`newsletter-worker`）的 Cron Triggers 於台北時間 `07:30`、`08:30`、
-`12:05` 以 `workflow_dispatch` 啟動發布流程，週日 `09:00` 啟動週報。改用外部觸發是因為 GitHub
+主要觸發：Cloudflare Worker（`newsletter-worker`）的 Cron Triggers 於台北時間 `06:55`、`08:27`、
+`12:37` 以 `workflow_dispatch` 啟動發布流程，週日 `08:55` 啟動週報。改用外部觸發是因為 GitHub
 自身的 `schedule` 事件自 2026-11 起經常延遲 3–15 小時（12 月初起網站常到傍晚才更新）。
 需在 Worker 設 secret `GITHUB_DISPATCH_TOKEN`（見 `newsletter-worker/README.md`）。
 
