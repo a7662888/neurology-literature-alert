@@ -36,7 +36,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
 
       - name: Wait for 07:30 publish window
         id: window
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.smoke_test)
         run: python scripts/wait_for_publish_window.py
 
       - name: Test Claude API
