@@ -13,3 +13,10 @@ OWNER_EMAIL = "a7662888@gmail.com"
 binding = "DB"
 database_name = "neurology-newsletter-db"
 database_id = "4d48d176-983f-4823-8cd2-f8b45eea0b9c"
+
+# Cloudflare Cron Triggers (UTC). They call GitHub workflow_dispatch because
+# GitHub's own scheduled events have been arriving 10+ hours late.
+# Requires the secret GITHUB_DISPATCH_TOKEN (fine-grained PAT, this repo only,
+# Actions: Read and write). Keep these strings in sync with CRON_WORKFLOWS.
+[triggers]
+crons = ["55 22 * * *", "27 0 * * *", "37 4 * * *", "55 0 * * SUN"]

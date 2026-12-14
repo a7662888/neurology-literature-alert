@@ -499,13 +499,65 @@ async function handleOwnerNotify(request, env, deps) {
   return jsonResponse({ ok: true, to: ownerEmail }, 200, request, env);
 }
 
+// GitHub's own `schedule:` events have been arriving 10+ hours late, so the
+// site and newsletters went out in the evening instead of the morning.
+// Cloudflare Cron Triggers fire on time; each one asks GitHub to run the
+// matching workflow via workflow_dispatch. The workflows are idempotent, so a
+// duplicate run (from a late GitHub schedule) is harmless.
+export const CRON_WORKFLOWS = {
+  "55 22 * * *": "publish-alert.yml", // 06:55 Asia/Taipei daily publish
+  "27 0 * * *": "publish-alert.yml", // 08:27 Asia/Taipei retry
+  "37 4 * * *": "publish-alert.yml", // 12:37 Asia/Taipei watchdog
+  "55 0 * * SUN": "weekly-newsletter.yml", // 08:55 Asia/Taipei Sunday weekly
+};
+
+export async function dispatchWorkflowForCron(cron, env, fetchImpl = fetch) {
+  const workflow = CRON_WORKFLOWS[cron];
+  if (!workflow) {
+    console.warn(`No workflow mapped for cron "${cron}"`);
+    return { ok: false, reason: "unmapped_cron", cron };
+  }
+  const token = (env.GITHUB_DISPATCH_TOKEN || "").trim();
+  if (!token) {
+    console.error("GITHUB_DISPATCH_TOKEN not set; cannot trigger", workflow);
+    return { ok: false, reason: "missing_token", workflow };
+  }
+  const repo = env.GITHUB_REPO || "a7662888/neurology-literature-alert";
+  const ref = env.GITHUB_REF || "main";
+  const res = await fetchImpl(
+    `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "neurology-newsletter-api-cron",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref }),
+    }
+  );
+  if (res.status !== 204 && res.status !== 200) {
+    const detail = (await res.text().catch(() => "")).slice(0, 200);
+    throw new Error(`workflow_dispatch ${workflow} failed: HTTP ${res.status} ${detail}`);
+  }
+  return { ok: true, workflow, cron };
+}
+
 export function createHandler(overrides = {}) {
   const deps = {
     sendMail: overrides.sendMail || sendMail,
     now: overrides.now || (() => new Date()),
+    fetch: overrides.fetch || ((...args) => fetch(...args)),
   };
 
   return {
+    async scheduled(event, env, ctx) {
+      const job = dispatchWorkflowForCron(event.cron, env, deps.fetch);
+      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+      return job;
+    },
     async fetch(request, env) {
       try {
         const url = new URL(request.url);
